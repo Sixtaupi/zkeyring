@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+
+name: Weekly Zephyr compatibility
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    name: Zephyr ${{ matrix.zephyr }}
+    strategy:
+      fail-fast: false
+      matrix:
+        zephyr: [v3.7.2, main] # Last LTS and main
+    uses: ./.github/workflows/build.yml
+    with:
+      zephyr_revision: ${{ matrix.zephyr }}
+      zkeyring_ref: refs/heads/main

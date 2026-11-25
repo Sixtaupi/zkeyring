@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+
+name: GitHub Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+concurrency:
+  group: github-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.event.created
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout the tagged commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Extract release notes
+        shell: bash
+        run: |
+          awk -v "heading=## $GITHUB_REF_NAME" '
+            $0 == heading { section = 1; next }
+            section && /^##[[:space:]]/ { exit }
+            section {
+              print
+              if ($0 ~ /[^[:space:]]/) nonempty = 1
+            }
+            END { if (!nonempty) exit 1 }
+          ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md" || {
+            printf 'Missing or empty changelog section for %s\n' "$GITHUB_REF_NAME" >&2
+            exit 1
+          }
+
+      - name: Publish the GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            printf 'Release %s already exists\n' "$GITHUB_REF_NAME"
+            exit 0
+          fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release-notes.md"
